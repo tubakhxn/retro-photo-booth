@@ -1,0 +1,8 @@
+{
+  "name": "retro-photo-booth",
+  "version": "1.0.0",
+  "description": "Retro photo booth: webcam, 3-second countdown, four-frame vintage strip. dev/creator=tubakhxn",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "license": "MIT"
+}
