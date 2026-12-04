@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Photo Booth</title>
+<meta name="theme-color" content="#0c0807">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📷%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="bg" aria-hidden="true">
+  <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><i class="orb o4"></i>
+  <div class="bokeh"></div>
+  <i class="leak l1"></i><i class="leak l2"></i>
+  <div class="vignette"></div>
+  <div class="grain"></div>
+</div>
+
+<main>
+  <!-- INTRO -->
+  <section id="screen-intro" class="screen intro">
+    <div class="intro-copy">
+      <p class="kicker">Curtain’s open. Booth No. 4 is free.</p>
+      <h1>Four frames.<br>Three seconds<br>each.</h1>
+      <p class="lede">Step inside, strike a pose, and walk out with a real paper-style photo strip. Everything stays on your device.</p>
+      <button id="btn-enter" class="btn primary big">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg>
+        Enter Photo Booth
+      </button>
+      <p class="fine">Your browser will ask for camera access once you enter.</p>
+    </div>
+    <div class="intro-strip" id="intro-strip" aria-hidden="true"></div>
+  </section>
+
+  <!-- BOOTH -->
+  <section id="screen-booth" class="screen booth" hidden>
+    <header class="topbar">
+      <button id="btn-back" class="btn ghost small" aria-label="Leave the booth">← Leave booth</button>
+      <span class="booth-no">Booth No. 4</span>
+      <button id="btn-sound" class="btn ghost small" aria-pressed="true" aria-label="Toggle sound">Sound on</button>
+    </header>
+
+    <div class="booth-stage">
+      <div class="tray" id="tray" aria-label="Photos taken so far"></div>
+
+      <div class="monitor-col">
+        <div class="monitor">
+          <video id="video" playsinline muted autoplay></video>
+          <canvas id="freeze" width="720" height="792"></canvas>
+          <div class="brackets"><i></i><i></i><i></i><i></i></div>
+          <div class="rec" id="rec"><b></b>Live</div>
+          <div class="count" id="count" aria-hidden="true"></div>
+          <div class="flash" id="flash"></div>
+          <div class="msg" id="camwait">Waiting for camera…</div>
+          <div class="error" id="error" hidden>
+            <h3 id="error-title">Camera unavailable</h3>
+            <p id="error-text"></p>
+            <button id="btn-retry" class="btn primary">Try camera again</button>
+          </div>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite">Enter when you’re ready.</p>
+        <div class="pips" id="pips" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="actions">
+          <button id="btn-start" class="btn primary big" disabled>Start Photo Session</button>
+          <button id="btn-cancel" class="btn ghost" hidden>Cancel session</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULT -->
+  <section id="screen-result" class="screen result" hidden>
+    <div class="printer">
+      <div class="slot"></div>
+      <div class="strip-wrap"><canvas id="strip" aria-label="Your finished photo strip"></canvas></div>
+    </div>
+    <aside class="panel">
+      <h2>Your strip is ready</h2>
+      <div class="group">
+        <span class="glabel">Photo</span>
+        <div class="seg" id="seg-mode" role="group" aria-label="Photo colour">
+          <button data-mode="bw" class="on">Black &amp; white</button>
+          <button data-mode="color">Natural color</button>
+        </div>
+      </div>
+      <div class="group">
+        <span class="glabel">Vintage filter</span>
+        <div class="chips" id="chips" role="group" aria-label="Vintage filter">
+          <button data-filter="classic" class="on">Classic</button>
+          <button data-filter="amber">Amber</button>
+          <button data-filter="faded">Faded</button>
+          <button data-filter="noir">Noir</button>
+        </div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="wall">
+        <span class="track"><i></i></span>
+        <span>Perforated booth wall</span>
+      </label>
+      <div class="result-actions">
+        <button id="btn-download" class="btn primary big">Download PNG</button>
+        <button id="btn-retake" class="btn ghost">Retake all four</button>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<div class="brand" aria-label="dev/creator=tubakhxn">dev/creator=tubakhxn</div>
+
+<script src="app.js"></script>
+</body>
+</html>
