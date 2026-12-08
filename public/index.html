@@ -26,12 +26,21 @@
   <section id="screen-intro" class="screen intro">
     <div class="intro-copy">
       <p class="kicker">Curtain’s open. Booth No. 4 is free.</p>
-      <h1>Four frames.<br>Three seconds<br>each.</h1>
-      <p class="lede">Step inside, strike a pose, and walk out with a real paper-style photo strip. Everything stays on your device.</p>
+      <h1>Your moment.<br>Your print.<br>Your way.</h1>
+      <p class="lede">Step inside for a four-photo strip or one Polaroid. Everything stays on your device.</p>
+      <div class="group intro-format">
+        <span class="glabel">Choose your print</span>
+        <div class="seg" id="seg-start-format" role="group" aria-label="Choose your print">
+          <button type="button" data-format="strip" class="on">Strip · 4 photos</button>
+          <button type="button" data-format="polaroid">Polaroid · 1 photo</button>
+        </div>
+      </div>
       <button id="btn-enter" class="btn primary big">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg>
         Enter Photo Booth
       </button>
+      <button id="btn-upload" class="btn ghost big">Upload photos</button>
+      <p class="upload-status" id="upload-status" role="status" aria-live="polite"></p>
       <p class="fine">Your browser will ask for camera access once you enter.</p>
     </div>
     <div class="intro-strip" id="intro-strip" aria-hidden="true"></div>
@@ -77,10 +86,31 @@
   <section id="screen-result" class="screen result" hidden>
     <div class="printer">
       <div class="slot"></div>
-      <div class="strip-wrap"><canvas id="strip" aria-label="Your finished photo strip"></canvas></div>
+      <div class="strip-wrap">
+        <div class="strip-stage" id="strip-stage">
+          <canvas id="strip" aria-label="Your finished photo"></canvas>
+          <div class="photo-controls" id="photo-controls" role="group" aria-label="Edit photos on the print"></div>
+        </div>
+      </div>
     </div>
     <aside class="panel">
-      <h2>Your strip is ready</h2>
+      <h2 id="result-title">Your strip is ready</h2>
+      <div class="group">
+        <span class="glabel">Print format</span>
+        <div class="seg" id="seg-format" role="group" aria-label="Print format">
+          <button type="button" data-format="strip" class="on">Photo strip</button>
+          <button type="button" data-format="polaroid">Single Polaroid</button>
+        </div>
+      </div>
+      <div class="group" id="photo-select" hidden>
+        <span class="glabel">Photo for Polaroid</span>
+        <div class="chips" id="photo-choices" role="group" aria-label="Photo for Polaroid">
+          <button type="button" data-photo="0" class="on">1</button>
+          <button type="button" data-photo="1">2</button>
+          <button type="button" data-photo="2">3</button>
+          <button type="button" data-photo="3">4</button>
+        </div>
+      </div>
       <div class="group">
         <span class="glabel">Photo</span>
         <div class="seg" id="seg-mode" role="group" aria-label="Photo colour">
@@ -89,12 +119,16 @@
         </div>
       </div>
       <div class="group">
-        <span class="glabel">Vintage filter</span>
-        <div class="chips" id="chips" role="group" aria-label="Vintage filter">
+        <span class="glabel">Photo filter</span>
+        <div class="chips" id="chips" role="group" aria-label="Photo filter">
           <button data-filter="classic" class="on">Classic</button>
           <button data-filter="amber">Amber</button>
           <button data-filter="faded">Faded</button>
           <button data-filter="noir">Noir</button>
+          <button data-filter="sepia">Sepia</button>
+          <button data-filter="blue">Blue Hour</button>
+          <button data-filter="rose">Rose</button>
+          <button data-filter="vivid">Vivid</button>
         </div>
       </div>
       <label class="switch">
@@ -102,13 +136,18 @@
         <span class="track"><i></i></span>
         <span>Perforated booth wall</span>
       </label>
+      <p class="upload-status" id="edit-status" role="status" aria-live="polite"></p>
       <div class="result-actions">
         <button id="btn-download" class="btn primary big">Download PNG</button>
-        <button id="btn-retake" class="btn ghost">Retake all four</button>
+        <button id="btn-retake" class="btn ghost">Take new photos</button>
+        <button id="btn-upload-new" class="btn ghost">Upload new photos</button>
       </div>
     </aside>
   </section>
 </main>
+
+<input id="upload-input" type="file" accept="image/*" multiple hidden>
+<input id="replace-input" type="file" accept="image/*" hidden>
 
 <div class="brand" aria-label="dev/creator=tubakhxn">dev/creator=tubakhxn</div>
 
