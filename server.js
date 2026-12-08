@@ -1,6 +1,6 @@
 // dev/creator=tubakhxn
 const http = require('http'), fs = require('fs'), path = require('path'), { exec } = require('child_process');
-const ROOT = path.join(__dirname, 'docs');
+const ROOT = path.join(__dirname, 'public');
 const START_PORT = parseInt(process.env.PORT, 10) || 5173;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };

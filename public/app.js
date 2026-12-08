@@ -8,6 +8,7 @@ const SHOTS = 4, COUNT = 3;
 const FRAME_W = 720, FRAME_H = 792;               // captured frame size (matches strip photo ratio)
 const L = { W: 600, padX: 40, pw: 520, ph: 572, top: 70, gap: 54, bottom: 92, M: 16 };
 L.H = L.top + SHOTS * L.ph + (SHOTS - 1) * L.gap + L.bottom;
+const P = { W: 760, H: 920, padX: 52, top: 54, pw: 656, ph: 656, M: 16 };
 const S = 1.5;                                     // strip render scale (output ≈ 942 x 4000 px)
 const LABEL = 'PHOTOBOOTH \u2022 NYC';
 
@@ -15,9 +16,13 @@ const FILTERS = {
   classic: { contrast: 1.32, bright: -4,  black: 8,  white: 250, sat: .92, grain: 14, duo: null },
   amber:   { contrast: 1.18, bright: 0,   black: 6,  white: 255, sat: .8,  grain: 14, duo: { sh: [38, 21, 10], hi: [255, 233, 196], amt: 1 } },
   faded:   { contrast: .9,   bright: 4,   black: 38, white: 236, sat: .72, grain: 18, duo: { sh: [48, 42, 38], hi: [246, 240, 228], amt: .4 } },
-  noir:    { contrast: 1.7,  bright: -14, black: 0,  white: 246, sat: .55, grain: 24, duo: null }
+  noir:    { contrast: 1.7,  bright: -14, black: 0,  white: 246, sat: .55, grain: 24, duo: null },
+  sepia:   { contrast: 1.12, bright: 2,   black: 14, white: 246, sat: .7,  grain: 12, duo: { sh: [55, 31, 22], hi: [250, 218, 177], amt: 1 } },
+  blue:    { contrast: 1.2,  bright: -8,  black: 8,  white: 240, sat: .72, grain: 16, duo: { sh: [15, 43, 60], hi: [201, 221, 223], amt: .85 } },
+  rose:    { contrast: 1.08, bright: 5,   black: 18, white: 252, sat: .9,  grain: 10, duo: { sh: [56, 27, 43], hi: [253, 217, 211], amt: .7 } },
+  vivid:   { contrast: 1.28, bright: 2,   black: 4,  white: 255, sat: 1.35, grain: 6, duo: null }
 };
-const settings = { mode: 'bw', filter: 'classic', wall: false };
+const settings = { mode: 'bw', filter: 'classic', wall: false, format: 'strip', selectedPhoto: 0, mirrored: Array(SHOTS).fill(false) };
 
 /* ================= elements ================= */
 const screens = { intro: $('#screen-intro'), booth: $('#screen-booth'), result: $('#screen-result') };
@@ -25,9 +30,23 @@ const video = $('#video'), freeze = $('#freeze'), countEl = $('#count'), flashEl
 const statusEl = $('#status'), pips = [...document.querySelectorAll('#pips i')];
 const btnStart = $('#btn-start'), btnCancel = $('#btn-cancel'), btnSound = $('#btn-sound');
 const errorBox = $('#error'), camWait = $('#camwait'), rec = $('#rec');
-const tray = $('#tray'), stripCanvas = $('#strip');
+const tray = $('#tray'), stripCanvas = $('#strip'), stripStage = $('#strip-stage'), photoControls = $('#photo-controls');
 
-let stream = null, frames = [], token = 0, running = false, sound = true, cameraReady = false;
+let stream = null, frames = [], token = 0, running = false, sound = true, cameraReady = false, uploadBusy = false;
+
+function updatePhotoControls() {
+  const polaroid = settings.format === 'polaroid';
+  const layout = polaroid ? P : L;
+  const outerW = layout.W + layout.M * 2, outerH = layout.H + layout.M * 2;
+  const photos = polaroid ? [settings.selectedPhoto] : Array.from({ length: SHOTS }, (_, i) => i);
+  photoControls.innerHTML = photos.map(i => {
+    const y = layout.M + layout.top + (polaroid ? 0 : i * (L.ph + L.gap));
+    return `<div class="photo-hotspot" style="left:${(layout.M + layout.padX) / outerW * 100}%;top:${y / outerH * 100}%;width:${layout.pw / outerW * 100}%;height:${layout.ph / outerH * 100}%">
+      <button type="button" data-action="mirror" data-photo="${i}" aria-label="Mirror photo ${i + 1}" aria-pressed="${settings.mirrored[i]}">Mirror</button>
+      <button type="button" data-action="replace" data-photo="${i}" aria-label="Replace photo ${i + 1}" ${uploadBusy ? 'disabled' : ''}>Replace</button>
+    </div>`;
+  }).join('');
+}
 
 /* ================= atmosphere: film grain tile ================= */
 (function makeGrain() {
@@ -121,7 +140,7 @@ async function startCamera() {
   errorBox.hidden = true; camWait.hidden = false; camWait.textContent = 'Waiting for camera…';
   btnStart.disabled = true; cameraReady = false; setStatus('Allow camera access to begin.');
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showError('Camera needs a secure page', 'Open this site through http://localhost or HTTPS (START.bat does this for you).');
+    showError('Camera needs a secure page', 'Open this site through http://localhost or HTTPS (run node server.js locally).');
     return false;
   }
   try {
@@ -146,11 +165,13 @@ $('#btn-retry').addEventListener('click', startCamera);
 
 /* ================= session ================= */
 function setStatus(t) { statusEl.textContent = t; }
+function shotCount() { return settings.format === 'polaroid' ? 1 : SHOTS; }
 function resetUI() {
-  pips.forEach(p => p.className = '');
-  tray.innerHTML = Array.from({ length: SHOTS }, () => '<div class="tslot"></div>').join('');
+  pips.forEach((p, i) => { p.className = ''; p.hidden = i >= shotCount(); });
+  tray.innerHTML = Array.from({ length: shotCount() }, () => '<div class="tslot"></div>').join('');
   countEl.innerHTML = ''; freeze.classList.remove('show');
   btnCancel.hidden = true; btnStart.hidden = false; btnStart.disabled = !cameraReady;
+  btnStart.textContent = settings.format === 'polaroid' ? 'Start Polaroid Session' : 'Start Photo Session';
 }
 function grab() {
   const vw = video.videoWidth, vh = video.videoHeight, ar = FRAME_W / FRAME_H;
@@ -166,13 +187,13 @@ function showCount(n) { countEl.innerHTML = `<span>${n}</span>`; }
 
 async function runSession() {
   if (running || !cameraReady) return;
-  running = true; const tok = ++token; audio();
-  frames = []; resetUI(); btnStart.hidden = true; btnCancel.hidden = false;
+  running = true; const tok = ++token, total = shotCount(); audio();
+  frames = []; resetMirrors(); resetUI(); btnStart.hidden = true; btnCancel.hidden = false;
   setStatus('Get ready…'); await wait(1300); if (tok !== token) return;
 
-  for (let i = 0; i < SHOTS; i++) {
+  for (let i = 0; i < total; i++) {
     pips[i].className = 'active';
-    setStatus(`Photo ${i + 1} of ${SHOTS}. Look at the lens.`);
+    setStatus(`Photo ${i + 1} of ${total}. Look at the lens.`);
     for (let n = COUNT; n >= 1; n--) {
       showCount(n); tick(n === 1 ? 1175 : 880);
       await wait(1000); if (tok !== token) return;
@@ -185,18 +206,37 @@ async function runSession() {
     const slot = tray.children[i]; slot.appendChild(thumb(f));
     await wait(1100); if (tok !== token) return;
     freeze.classList.remove('show');
-    if (i < SHOTS - 1) {
+    if (i < total - 1) {
       setStatus('Nice one. Change your pose…');
       await wait(2000); if (tok !== token) return;
     }
   }
-  setStatus('Developing your strip…'); await wait(1200); if (tok !== token) return;
+  setStatus('Developing your print…'); await wait(1200); if (tok !== token) return;
   running = false;
   showResult();
 }
 function thumb(src) {
   const c = document.createElement('canvas'); c.width = 180; c.height = 198;
   c.getContext('2d').drawImage(src, 0, 0, 180, 198); return c;
+}
+function loadPhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (file.type && !file.type.startsWith('image/')) { reject(new Error('Choose image files only.')); return; }
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      if (!img.naturalWidth || !img.naturalHeight) { reject(new Error('One of the images could not be read.')); return; }
+      try {
+        const c = document.createElement('canvas'); c.width = FRAME_W; c.height = FRAME_H;
+        const ar = FRAME_W / FRAME_H, iw = img.naturalWidth, ih = img.naturalHeight;
+        let sw, sh; if (iw / ih > ar) { sh = ih; sw = ih * ar; } else { sw = iw; sh = iw / ar; }
+        c.getContext('2d').drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, FRAME_W, FRAME_H);
+        resolve(c);
+      } catch (e) { reject(new Error('One of the images could not be processed.')); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('One of the images could not be opened.')); };
+    img.src = url;
+  });
 }
 function cancelSession() {
   token++; running = false; resetUI();
@@ -250,7 +290,13 @@ function paperPath(g, seed) {
 }
 function processFrame(src, w, h, idx) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, h);
+  const g = c.getContext('2d');
+  g.save();
+  if (settings.mirrored[idx]) { g.translate(w, 0); g.scale(-1, 1); }
+  const iw = src.width, ih = src.height, ar = w / h;
+  let sw, sh; if (iw / ih > ar) { sh = ih; sw = ih * ar; } else { sw = iw; sh = iw / ar; }
+  g.drawImage(src, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, w, h);
+  g.restore();
   const f = FILTERS[settings.filter], bw = settings.mode === 'bw';
   const id = g.getImageData(0, 0, w, h), d = id.data, rnd = RNG(1234 + idx * 97);
   const con = f.contrast, br = f.bright / 255, lo = f.black, hi = f.white, sat = bw ? 0 : f.sat, gr = f.grain;
@@ -343,30 +389,152 @@ function renderStrip() {
   g.restore(); g.restore();
 }
 
+function renderPolaroid() {
+  const c = stripCanvas, cw = Math.round((P.W + P.M * 2) * S), ch = Math.round((P.H + P.M * 2) * S);
+  c.width = cw; c.height = ch;
+  const g = c.getContext('2d'), r = RNG(318);
+  g.scale(S, S); g.translate(P.M, P.M);
+  const paper = g.createLinearGradient(0, 0, P.W, P.H);
+  paper.addColorStop(0, '#f9f6ee'); paper.addColorStop(.6, '#f0ebe0'); paper.addColorStop(1, '#e5dccb');
+  g.fillStyle = paper; g.fillRect(0, 0, P.W, P.H);
+  g.strokeStyle = 'rgba(84,64,42,.22)'; g.lineWidth = 2; g.strokeRect(1, 1, P.W - 2, P.H - 2);
+  for (let i = 0; i < 1700; i++) {
+    g.fillStyle = `rgba(88,68,45,${.02 + r() * .05})`;
+    g.fillRect(r() * P.W, r() * P.H, .5 + r(), .5 + r());
+  }
+  const idx = settings.selectedPhoto;
+  const photo = processFrame(frames[idx], Math.round(P.pw * S), Math.round(P.ph * S), idx);
+  g.fillStyle = '#d8d0c3'; g.fillRect(P.padX - 2, P.top - 2, P.pw + 4, P.ph + 4);
+  g.drawImage(photo, P.padX, P.top, P.pw, P.ph);
+  g.lineWidth = 1; g.strokeStyle = 'rgba(37,28,21,.55)'; g.strokeRect(P.padX, P.top, P.pw, P.ph);
+  const dt = new Date(), date = [dt.getDate(), dt.getMonth() + 1, dt.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
+  spaced(g, LABEL, P.W / 2, P.top + P.ph + 82, 18, 4, .62);
+  spaced(g, date, P.W / 2, P.top + P.ph + 132, 14, 5, .48);
+}
+function renderOutput() {
+  if (!frames.length) return;
+  if (settings.format === 'polaroid') renderPolaroid(); else renderStrip();
+  updateResultUI(); updatePhotoControls();
+}
+function updateResultUI() {
+  const polaroid = settings.format === 'polaroid';
+  setActive($('#seg-format'), 'format', settings.format);
+  setActive($('#seg-start-format'), 'format', settings.format);
+  $('#seg-format').querySelector('[data-format="strip"]').disabled = frames.length < SHOTS;
+  $('#photo-select').hidden = !polaroid || frames.length < 2;
+  $('#photo-choices').querySelectorAll('button').forEach(b => b.hidden = Number(b.dataset.photo) >= frames.length);
+  setActive($('#photo-choices'), 'photo', String(settings.selectedPhoto));
+  $('#result-title').textContent = polaroid ? 'Your Polaroid is ready' : 'Your strip is ready';
+  $('#btn-download').textContent = polaroid ? 'Download Polaroid PNG' : 'Download strip PNG';
+  stripCanvas.setAttribute('aria-label', polaroid ? 'Your finished Polaroid' : 'Your finished photo strip');
+  stripStage.classList.toggle('polaroid', polaroid);
+}
+
 /* ================= result screen ================= */
 function showResult() {
   stopCamera(); cameraReady = false;
-  show('result'); renderStrip();
-  stripCanvas.classList.remove('print'); void stripCanvas.offsetWidth; stripCanvas.classList.add('print');
+  show('result'); renderOutput();
+  stripStage.classList.remove('print'); void stripStage.offsetWidth; stripStage.classList.add('print');
 }
 function setActive(container, attr, val) {
   container.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[attr] === val));
 }
+function resetMirrors() {
+  settings.mirrored.fill(false);
+  photoControls.querySelectorAll('button[data-action="mirror"]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+}
+function toggleMirror(idx) {
+  settings.mirrored[idx] = !settings.mirrored[idx];
+  photoControls.querySelector(`button[data-action="mirror"][data-photo="${idx}"]`).setAttribute('aria-pressed', String(settings.mirrored[idx]));
+  renderOutput();
+}
+$('#seg-format').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  settings.format = b.dataset.format; renderOutput();
+});
+$('#seg-start-format').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.format = b.dataset.format; setActive($('#seg-start-format'), 'format', settings.format);
+});
+$('#photo-choices').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.hidden) return;
+  settings.selectedPhoto = Number(b.dataset.photo); renderOutput();
+});
 $('#seg-mode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  settings.mode = b.dataset.mode; setActive($('#seg-mode'), 'mode', settings.mode); renderStrip();
+  settings.mode = b.dataset.mode; setActive($('#seg-mode'), 'mode', settings.mode); renderOutput();
 });
 $('#chips').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  settings.filter = b.dataset.filter; setActive($('#chips'), 'filter', settings.filter); renderStrip();
+  settings.filter = b.dataset.filter; setActive($('#chips'), 'filter', settings.filter); renderOutput();
 });
-$('#wall').addEventListener('change', e => { settings.wall = e.target.checked; renderStrip(); });
+$('#wall').addEventListener('change', e => { settings.wall = e.target.checked; renderOutput(); });
+photoControls.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const idx = Number(b.dataset.photo);
+  if (b.dataset.action === 'mirror') toggleMirror(idx);
+  else if (b.dataset.action === 'replace') openReplace(idx);
+});
+
+let uploadFromIntro = true, replaceIndex = 0;
+const uploadInput = $('#upload-input'), replaceInput = $('#replace-input');
+function setUploadBusy(busy) {
+  uploadBusy = busy;
+  $('#btn-upload').disabled = busy;
+  $('#btn-upload-new').disabled = busy;
+  $('#btn-download').disabled = busy;
+  photoControls.querySelectorAll('button[data-action="replace"]').forEach(b => b.disabled = busy);
+}
+function openUpload(fromIntro) {
+  if (uploadBusy) return;
+  uploadFromIntro = fromIntro;
+  (fromIntro ? $('#upload-status') : $('#edit-status')).textContent = '';
+  uploadInput.value = '';
+  uploadInput.click();
+}
+$('#btn-upload').addEventListener('click', () => openUpload(true));
+$('#btn-upload-new').addEventListener('click', () => openUpload(false));
+uploadInput.addEventListener('change', async () => {
+  const files = [...uploadInput.files], status = uploadFromIntro ? $('#upload-status') : $('#edit-status');
+  if (!files.length) return;
+  if (files.length !== 1 && files.length !== SHOTS) { status.textContent = 'Choose one photo for a Polaroid or four for a strip.'; return; }
+  const uploadToken = token;
+  setUploadBusy(true); status.textContent = 'Loading photos…';
+  try {
+    const nextFrames = await Promise.all(files.map(loadPhoto));
+    if (uploadToken !== token) return;
+    frames = nextFrames; settings.format = files.length === 1 ? 'polaroid' : 'strip'; settings.selectedPhoto = 0;
+    resetMirrors(); status.textContent = '';
+    showResult();
+  } catch (e) { status.textContent = e.message; }
+  finally { if (uploadToken !== token) status.textContent = ''; setUploadBusy(false); }
+});
+function openReplace(index) {
+  if (uploadBusy) return;
+  replaceIndex = index;
+  $('#edit-status').textContent = '';
+  replaceInput.value = '';
+  replaceInput.click();
+}
+replaceInput.addEventListener('change', async () => {
+  const file = replaceInput.files[0]; if (!file) return;
+  const index = replaceIndex, uploadToken = token, status = $('#edit-status');
+  setUploadBusy(true); status.textContent = `Loading photo ${index + 1}…`;
+  try {
+    const nextFrame = await loadPhoto(file);
+    if (uploadToken !== token) return;
+    frames[index] = nextFrame; status.textContent = '';
+    renderOutput();
+  } catch (e) { status.textContent = e.message; }
+  finally { if (uploadToken !== token) status.textContent = ''; setUploadBusy(false); }
+});
 
 $('#btn-download').addEventListener('click', () => {
+  const format = settings.format;
   stripCanvas.toBlob(blob => {
     if (!blob) return;
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = `photobooth-strip-${Date.now()}.png`;
+    a.href = url; a.download = `photobooth-${format}-${Date.now()}.png`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }, 'image/png');
@@ -374,7 +542,7 @@ $('#btn-download').addEventListener('click', () => {
 
 /* ================= wiring ================= */
 $('#btn-enter').addEventListener('click', async () => {
-  audio(); show('booth'); resetUI(); await startCamera();
+  token++; audio(); show('booth'); resetUI(); await startCamera();
 });
 btnStart.addEventListener('click', runSession);
 btnCancel.addEventListener('click', cancelSession);
@@ -382,7 +550,7 @@ $('#btn-back').addEventListener('click', () => {
   token++; running = false; stopCamera(); cameraReady = false; show('intro');
 });
 $('#btn-retake').addEventListener('click', async () => {
-  token++; running = false; frames = []; show('booth'); resetUI(); await startCamera();
+  token++; running = false; frames = []; resetMirrors(); show('booth'); resetUI(); await startCamera();
 });
 window.addEventListener('pagehide', stopCamera);
 
